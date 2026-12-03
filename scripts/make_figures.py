@@ -255,6 +255,43 @@ def fig_scaled_comparison():
     plt.close(fig)
 
 
+# =================================== Fig 8: confusion matrix, scaled set
+def fig_confusion_scaled():
+    """Same pairwise confusion matrix as fig2, but for the 93-listing scaled
+    set (scripts/evaluate_matching_scaled.py) instead of the 15-listing
+    curated one. Kept as its OWN figure rather than replacing fig2: fig2
+    isolates the veto's effect on a small, hand-built set where every pair is
+    individually explainable; this one is the same measurement at scale,
+    where true negatives vastly outnumber everything else (4149 of 4278
+    pairs), which is exactly why it needs log color scaling to stay readable
+    instead of being one dark cell and three invisible ones.
+    """
+    from matplotlib.colors import LogNorm
+
+    tp, fp, fn, tn = 98, 0, 31, 4149
+    total_pairs = tp + fp + fn + tn
+    assert total_pairs == 93 * 92 // 2, total_pairs  # C(93,2)
+
+    mat = np.array(_pair_matrix(tp=tp, fp=fp, fn=fn, tn=tn), dtype=float)
+
+    fig, ax = plt.subplots(figsize=(5.6, 4.8))
+    im = ax.imshow(mat + 1, cmap="Greens", norm=LogNorm(vmin=1, vmax=tn + 1))
+    for i in range(2):
+        for j in range(2):
+            val = int(mat[i, j])
+            ax.text(j, i, f"{val:,}", ha="center", va="center",
+                    fontsize=15, fontweight="bold",
+                    color="white" if val > 1000 else "black")
+    ax.set_xticks([0, 1]); ax.set_xticklabels(["Predicted\nsame product", "Predicted\ndifferent product"])
+    ax.set_yticks([0, 1]); ax.set_yticklabels(["Actually\nsame product", "Actually\ndifferent product"])
+    ax.set_title(f"Pairwise match confusion matrix, scaled set\n"
+                 f"({total_pairs:,} total pairs, 93 listings, log color scale)", fontsize=11.5)
+    ax.grid(False)
+    fig.tight_layout()
+    fig.savefig(OUT / "fig8_confusion_matrix_scaled.png", bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     fig_ablation()
     fig_confusion()
@@ -263,6 +300,7 @@ if __name__ == "__main__":
     fig_cache_latency()
     fig_funnel()
     fig_scaled_comparison()
-    print("wrote 7 figures to", OUT)
+    fig_confusion_scaled()
+    print("wrote 8 figures to", OUT)
     for f in sorted(OUT.iterdir()):
         print(" -", f.name)
