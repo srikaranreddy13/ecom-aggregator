@@ -276,38 +276,52 @@ def fig_scaled_comparison():
     plt.close(fig)
 
 
-# =================================== Fig 8: confusion matrix, scaled set
+# =================================== Fig 8: confusion matrix, curated vs scaled
 def fig_confusion_scaled():
-    """Same pairwise confusion matrix as fig2, but for the 93-listing scaled
-    set (scripts/evaluate_matching_scaled.py) instead of the 15-listing
-    curated one. Kept as its OWN figure rather than replacing fig2: fig2
-    isolates the veto's effect on a small, hand-built set where every pair is
-    individually explainable; this one is the same measurement at scale,
-    where true negatives vastly outnumber everything else (4149 of 4278
-    pairs), which is exactly why it needs log color scaling to stay readable
-    instead of being one dark cell and three invisible ones.
+    """Side-by-side comparison in fig2's own visual language: same layout,
+    same two-panel structure, same green colormap and annotation style --
+    just curated-vs-scaled instead of without-veto-vs-with-veto.
+
+    Each panel is colour-normalised to ITS OWN max, not a shared one: the
+    curated panel's largest cell is 95, the scaled panel's is 4,149 (true
+    negatives dominate once you have 4,278 pairs instead of 105), and a
+    shared linear scale would wash the smaller panel out to tell a dishonest
+    "both look the same" story. Normalising independently is what lets each
+    panel be read on its own terms while still sitting side by side for
+    direct comparison, exactly as fig2's two panels do for each other.
     """
-    from matplotlib.colors import LogNorm
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.6))
+    configs = [
+        ("Curated gold set (ours)\n(15 listings, 105 pairs)",
+         _pair_matrix(tp=10, fp=0, fn=0, tn=95)),
+        ("Scaled set (ours)\n(93 listings, 4,278 pairs)",
+         _pair_matrix(tp=98, fp=0, fn=31, tn=4149)),
+    ]
+    # Invariants of each gold set -- same purpose as fig2's assertions: a
+    # mislabelled cell changes these sums, so catch it here rather than in
+    # a reader's head.
+    assert configs[0][1][0][0] + configs[0][1][0][1] == 10   # curated: 10 true matches
+    assert sum(sum(r) for r in configs[0][1]) == 105          # curated: C(15,2)
+    assert configs[1][1][0][0] + configs[1][1][0][1] == 129   # scaled: 129 true matches
+    assert sum(sum(r) for r in configs[1][1]) == 93 * 92 // 2  # scaled: C(93,2)
 
-    tp, fp, fn, tn = 98, 0, 31, 4149
-    total_pairs = tp + fp + fn + tn
-    assert total_pairs == 93 * 92 // 2, total_pairs  # C(93,2)
-
-    mat = np.array(_pair_matrix(tp=tp, fp=fp, fn=fn, tn=tn), dtype=float)
-
-    fig, ax = plt.subplots(figsize=(5.6, 4.8))
-    im = ax.imshow(mat + 1, cmap="Greens", norm=LogNorm(vmin=1, vmax=tn + 1))
-    for i in range(2):
-        for j in range(2):
-            val = int(mat[i, j])
-            ax.text(j, i, f"{val:,}", ha="center", va="center",
-                    fontsize=15, fontweight="bold",
-                    color="white" if val > 1000 else "black")
-    ax.set_xticks([0, 1]); ax.set_xticklabels(["Predicted\nsame product", "Predicted\ndifferent product"])
-    ax.set_yticks([0, 1]); ax.set_yticklabels(["Actually\nsame product", "Actually\ndifferent product"])
-    ax.set_title(f"Pairwise match confusion matrix, scaled set\n"
-                 f"({total_pairs:,} total pairs, 93 listings, log color scale)", fontsize=11.5)
-    ax.grid(False)
+    for ax, (title, mat) in zip(axes, configs):
+        mat = np.array(mat)
+        vmax = mat.max()
+        im = ax.imshow(mat, cmap="Greens", vmin=0, vmax=vmax)
+        for i in range(2):
+            for j in range(2):
+                val = int(mat[i, j])
+                ax.text(j, i, f"{val:,}", ha="center", va="center",
+                        fontsize=15, fontweight="bold",
+                        color="white" if val > vmax * 0.5 else "black")
+        ax.set_xticks([0, 1]); ax.set_xticklabels(["Predicted\nsame product", "Predicted\ndifferent product"])
+        ax.set_yticks([0, 1]); ax.set_yticklabels(["Actually\nsame product", "Actually\ndifferent product"])
+        ax.set_title(title, fontsize=11.5)
+        ax.grid(False)
+    fig.suptitle("Pairwise match confusion matrix: curated gold set vs. scaled set\n"
+                 "(both full hybrid -- with specification veto)",
+                 fontsize=12.5, fontweight="bold", y=1.04)
     fig.tight_layout()
     fig.savefig(OUT / "fig8_confusion_matrix_scaled.png", bbox_inches="tight")
     plt.close(fig)
