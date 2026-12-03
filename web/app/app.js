@@ -328,7 +328,8 @@ function renderResults(data) {
 
     const maxScore = Math.max(...p.all_offers.map(o => o.score)) || 1;
 
-    return `<article class="product" data-title="${esc(p.product)}">
+    return `<article class="product" data-title="${esc(p.product)}"
+                      data-q="${esc(data.query || '')}" data-category="${esc(data.category || '')}">
       <div class="product-head">
         ${p.image_url ? `<img class="thumb" src="${esc(p.image_url)}"
              alt="${esc(p.product)}" loading="lazy"
@@ -417,9 +418,22 @@ function wireRecommendationButtons(root) {
       try {
         // `q` lets a search-driven source recommend from its own results. The
         // search is already cached, so this costs no API quota.
+        //
+        // REGRESSION THIS FIXES. This used to read the search box's CURRENT
+        // value (`$('#q').value`) instead of the query that actually produced
+        // this card. Typing a new query, clearing the box, or switching
+        // category chips after results rendered -- all ordinary, before ever
+        // clicking a "Customers also bought" button further down the page --
+        // silently sent the wrong (or empty) q, so the server-side fallback
+        // in from_search_results had nothing to recommend from and every card
+        // showed "No related products found," for reasons that had nothing to
+        // do with the product itself. The card's OWN originating query is
+        // stamped onto it at render time (see renderResults) and read from
+        // there instead, so it can never go stale underneath the user.
+        const card = btn.closest('.product');
         const d = await api('/recommendations?' + new URLSearchParams({
           title: btn.dataset.title, k: 6,
-          q: $('#q').value.trim() || state.category || '',
+          q: card?.dataset.q || card?.dataset.category || '',
         }));
         panel.dataset.loaded = '1';
         panel.innerHTML = d.count ? `
