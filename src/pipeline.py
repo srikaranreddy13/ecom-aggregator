@@ -167,7 +167,31 @@ class AggregatorPipeline:
             db.record_prices(self.conn, all_listings)
 
         fetched_count = len(all_listings)
-        all_listings = filter_by_relevance(query, all_listings)
+        # REGRESSION THIS FIXES. Category-chip browsing sends an EMPTY query
+        # (the category is this separate `category` parameter) -- so the
+        # relevance filter, given only `query`, saw nothing to work with and
+        # silently let every raw result through. Clicking "Motorcycle" showed
+        # a Samsung phone and an iPhone alongside actual motorcycle gear,
+        # because the one signal that would have filtered them out (the word
+        # "motorcycle" itself) was never being handed to the filter.
+        #
+        # Only fold `category` in for a source that needs it, though (see
+        # SourceAdapter.category_is_search_term): a catalogue-backed adapter
+        # already filtered structurally by the real `category` field before
+        # this point, and its titles often never restate their own category
+        # ("USB-C Charger" is correctly in "accessory" without saying so) --
+        # re-checking those against the category name as text would wrongly
+        # reject already-correct results.
+        category_is_loose_text_match = category and any(
+            getattr(ad, "category_is_search_term", False) for ad in self.adapters
+        )
+        relevance_text = query.strip()
+        if category_is_loose_text_match:
+            relevance_text = " ".join(
+                part for part in (relevance_text, category.replace("-", " ").strip())
+                if part
+            )
+        all_listings = filter_by_relevance(relevance_text, all_listings)
 
         self.stats = {
             "query": query,

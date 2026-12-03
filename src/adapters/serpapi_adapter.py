@@ -163,6 +163,10 @@ class SerpApiShoppingAdapter(SourceAdapter):
     # NON-NEGOTIABLE for this source: 250 searches per month. Without the cache
     # a handful of page refreshes exhausts the plan.
     cacheable = True
+    # See base.py: Google Shopping has no category filter, only a search box --
+    # `search()` below folds `category` into the text query, so results are
+    # loosely text-matched, not structurally guaranteed to belong to it.
+    category_is_search_term = True
 
     def __init__(self, api_key: str | None = None, country: str | None = None,
                  language: str | None = None, timeout: int | None = None):

@@ -271,3 +271,56 @@ def test_search_never_overrides_an_adapter_supplied_brand(pipe_factory):
     ])
     results = pipe_factory([ad]).search("phone")
     assert results[0]["brand"] == "HouseBrand"
+
+
+# ------------------------------------------- category-chip relevance filter
+
+
+class StubCategoryAsTextAdapter(SourceAdapter):
+    """Mimics SerpApi: category is folded into the search as plain text, not a
+    real filter -- so (unlike StubAdapter) it can legitimately return listings
+    that have nothing to do with the requested category."""
+
+    cacheable = True
+    category_is_search_term = True
+
+    def __init__(self, name, listings):
+        self.name = name
+        self._listings = listings
+        self.calls = 0
+
+    def search(self, query, limit=25, category=None):
+        self.calls += 1
+        return list(self._listings)
+
+
+def test_category_chip_relevance_filter_fires_for_a_loose_text_source(pipe_factory):
+    """REGRESSION: clicking "Motorcycle" showed a Samsung phone and an iPhone.
+    Category-chip browsing sends an empty `query` (category is a separate
+    parameter), so the relevance filter -- given only `query` -- had nothing
+    to work with and silently passed every raw result through. The filter
+    must fall back to the category name itself for a source that treats
+    category as a search term rather than a real filter.
+    """
+    ad = StubCategoryAsTextAdapter("serpapi", [
+        _l("serpapi", "1", 500.0, title="Downtown Pro Motorcycle Jeans"),
+        _l("serpapi", "2", 11000.0, title="Samsung Galaxy A37 5G"),
+        _l("serpapi", "3", 90000.0, title="Apple iPhone 16"),
+    ])
+    out = pipe_factory([ad]).fetch("", category="motorcycle")
+    assert [l.title for l in out] == ["Downtown Pro Motorcycle Jeans"]
+
+
+def test_category_chip_relevance_filter_leaves_a_structural_source_alone(pipe_factory):
+    """A catalogue-backed adapter (category_is_search_term=False, the
+    default -- see StubAdapter) already filtered by the real category field
+    before the pipeline ever saw these listings. Its titles need not restate
+    their own category ("USB-C Charger" doesn't say "accessory"), and must
+    not be re-filtered as if they should.
+    """
+    ad = StubAdapter("shop", [
+        _l("shop", "1", 500.0, title="USB-C Charger"),
+        _l("shop", "2", 800.0, title="Wireless Mouse"),
+    ])
+    out = pipe_factory([ad]).fetch("", category="accessory")
+    assert len(out) == 2

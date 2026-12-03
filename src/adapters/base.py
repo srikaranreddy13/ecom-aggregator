@@ -67,6 +67,18 @@ class SourceAdapter(ABC):
     # want this; a local file adapter gains nothing from it.
     cacheable: bool = False
 
+    # True when this adapter has no real "list everything in category X"
+    # endpoint and instead folds the category into the free-text search term
+    # (see SerpApiShoppingAdapter.search) -- so the returned listings are NOT
+    # structurally guaranteed to match the category, only loosely text-matched
+    # by whatever the upstream search felt like returning. A catalogue-backed
+    # adapter that filters by an exact `product.category` field (e.g.
+    # SyntheticMarketAdapter) leaves this False: its results are already
+    # correct by construction, and re-checking them against the category name
+    # as text would wrongly reject correct results whose title never restates
+    # their own category (a "USB-C Charger" doesn't say "accessory").
+    category_is_search_term: bool = False
+
     @abstractmethod
     def search(self, query: str, limit: int = 25) -> list[Listing]:
         """Return normalised listings for a search query."""
