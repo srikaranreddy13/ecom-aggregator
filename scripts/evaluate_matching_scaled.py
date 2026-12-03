@@ -99,31 +99,44 @@ def build_listings() -> tuple[list, dict]:
 def main() -> int:
     listings, gold = build_listings()
     embedder = Embedder()
-    resolver = EntityResolver(embedder=embedder, use_blocking=True, enforce_model_constraint=True)
-    clusters = resolver.resolve(listings)
-
-    prec, rec, f1, tp, fp, fn, fp_pairs, fn_pairs = pairwise_prf(clusters, gold)
+    total_pairs = len(listings) * (len(listings) - 1) // 2
 
     print(f"\nEmbedding backend : {embedder.backend}")
     print(f"Listings          : {len(listings)}  (products: {len(set(gold.values()))}, "
-          f"categories: {sorted(CATEGORIES)})")
-    print(f"Predicted clusters: {len(clusters)}")
-    print(f"\n{'Precision':<12}{'Recall':<12}{'F1':<12}{'TP':<6}{'FP':<6}{'FN':<6}")
-    print(f"{prec:<12.3f}{rec:<12.3f}{f1:<12.3f}{tp:<6}{fp:<6}{fn:<6}")
+          f"categories: {sorted(CATEGORIES)}, total pairs: {total_pairs})")
 
     by_key = {l.key: l for l in listings}
-    if fp_pairs:
-        print(f"\nFalse merges ({len(fp_pairs)}) -- different products placed in one cluster:")
-        for a, b in sorted(fp_pairs)[:15]:
-            print(f"    {by_key[a].title[:48]:<48} | {by_key[b].title[:48]}")
-    if fn_pairs:
-        print(f"\nMissed merges ({len(fn_pairs)}) -- same product split across clusters:")
-        for a, b in sorted(fn_pairs)[:15]:
-            print(f"    {by_key[a].title[:48]:<48} | {by_key[b].title[:48]}")
-    if not fp_pairs and not fn_pairs:
-        print("\nNo errors on this set either -- report this honestly, including the "
-              "set size and category scope above, rather than treating it as a bigger "
-              "version of the same claim.")
+    configs = [
+        ("Without specification veto", dict(use_blocking=True, enforce_model_constraint=False)),
+        ("Full hybrid (ours)", dict(use_blocking=True, enforce_model_constraint=True)),
+    ]
+
+    print(f"\n{'Configuration':<30}{'Prec':>8}{'Rec':>8}{'F1':>8}{'TP':>6}{'FP':>6}{'FN':>6}{'TN':>8}")
+    print("-" * 74)
+    results = {}
+    for label, kw in configs:
+        resolver = EntityResolver(embedder=embedder, **kw)
+        clusters = resolver.resolve(listings)
+        prec, rec, f1, tp, fp, fn, fp_pairs, fn_pairs = pairwise_prf(clusters, gold)
+        tn = total_pairs - tp - fp - fn
+        results[label] = dict(prec=prec, rec=rec, f1=f1, tp=tp, fp=fp, fn=fn, tn=tn,
+                               fp_pairs=fp_pairs, fn_pairs=fn_pairs)
+        print(f"{label:<30}{prec:>8.3f}{rec:>8.3f}{f1:>8.3f}{tp:>6}{fp:>6}{fn:>6}{tn:>8}")
+
+    for label, r in results.items():
+        if r["fp_pairs"]:
+            print(f"\n[{label}] False merges ({len(r['fp_pairs'])}), first 10 "
+                  f"-- different products placed in one cluster:")
+            for a, b in sorted(r["fp_pairs"])[:10]:
+                print(f"    {by_key[a].title[:48]:<48} | {by_key[b].title[:48]}")
+        if r["fn_pairs"]:
+            print(f"\n[{label}] Missed merges ({len(r['fn_pairs'])}), first 10 "
+                  f"-- same product split across clusters:")
+            for a, b in sorted(r["fn_pairs"])[:10]:
+                print(f"    {by_key[a].title[:48]:<48} | {by_key[b].title[:48]}")
+
+    veto_gain = results["Full hybrid (ours)"]["f1"] - results["Without specification veto"]["f1"]
+    print(f"\n  Specification veto contributes {veto_gain:+.3f} F1 at this scale too.")
     print()
     return 0
 

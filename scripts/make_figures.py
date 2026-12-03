@@ -284,37 +284,42 @@ def fig_scaled_comparison():
     plt.close(fig)
 
 
-# =================================== Fig 8: confusion matrix, curated vs scaled
+# ============================= Fig 8: confusion matrix, scaled set ablation
 def fig_confusion_scaled():
-    """Side-by-side comparison in fig2's own visual language: same layout,
-    same two-panel structure, same green colormap and annotation style --
-    just curated-vs-scaled instead of without-veto-vs-with-veto.
+    """fig2's own without-veto-vs-with-veto comparison, re-run on the
+    93-listing scaled set instead of the 15-listing curated one (numbers
+    from scripts/evaluate_matching_scaled.py, which now runs both
+    configurations the same way scripts/evaluate_matching.py always has).
 
-    Each panel is colour-normalised to ITS OWN max, not a shared one: the
-    curated panel's largest cell is 95, the scaled panel's is 4,149 (true
-    negatives dominate once you have 4,278 pairs instead of 105), and a
-    shared linear scale would wash the smaller panel out to tell a dishonest
-    "both look the same" story. Normalising independently is what lets each
-    panel be read on its own terms while still sitting side by side for
-    direct comparison, exactly as fig2's two panels do for each other.
+    At this scale the tradeoff is visible in a way the tiny curated set
+    can't show: without the veto, recall is actually HIGHER (0.868 vs
+    0.760) -- fewer missed merges, 17 vs 31 -- because the veto's
+    attribute extraction occasionally blocks a pair that genuinely is the
+    same product. But it does that by also letting through 51 false
+    merges (AirPods Pro 2nd vs 3rd generation, iPhone 15 128GB vs 256GB,
+    ...) for zero false merges with the veto on. Net F1 still favours the
+    veto (0.863 vs 0.767), but the honest story at scale is a real
+    precision/recall tradeoff, not a free win on every axis the way the
+    curated set's 0-false-merges-either-way result could be misread.
+
+    Each panel is colour-normalised to its own max (4,149 vs 4,098 here, so
+    close enough that a shared scale would have worked too, but kept
+    independent for consistency with how this figure is built).
     """
     fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.6))
     configs = [
-        ("Curated gold set (ours)\n(15 listings, 105 pairs)",
-         _pair_matrix(tp=10, fp=0, fn=0, tn=95)),
-        ("Scaled set (ours)\n(93 listings, 4,278 pairs)",
+        ("Without specification veto\n(scaled set, 93 listings)",
+         _pair_matrix(tp=112, fp=51, fn=17, tn=4098)),
+        ("Full hybrid (ours)\n(scaled set, 93 listings)",
          _pair_matrix(tp=98, fp=0, fn=31, tn=4149)),
     ]
-    # Invariants of each gold set -- same purpose as fig2's assertions: a
-    # mislabelled cell changes these sums, so catch it here rather than in
-    # a reader's head.
-    assert configs[0][1][0][0] + configs[0][1][0][1] == 10   # curated: 10 true matches
-    assert sum(sum(r) for r in configs[0][1]) == 105          # curated: C(15,2)
-    assert configs[1][1][0][0] + configs[1][1][0][1] == 129   # scaled: 129 true matches
-    assert sum(sum(r) for r in configs[1][1]) == 93 * 92 // 2  # scaled: C(93,2)
+    SCALED_SET_PAIRS = 93 * 92 // 2  # C(93,2) -- fixed by the listing count
+    SCALED_SET_TRUE_MATCHES = 129    # fixed by the labels: must agree across both configs
 
     for ax, (title, mat) in zip(axes, configs):
         mat = np.array(mat)
+        assert mat.sum() == SCALED_SET_PAIRS, (title, mat.sum())
+        assert mat[0].sum() == SCALED_SET_TRUE_MATCHES, (title, mat[0].sum())
         vmax = mat.max()
         im = ax.imshow(mat, cmap="Greens", vmin=0, vmax=vmax)
         for i in range(2):
@@ -327,8 +332,7 @@ def fig_confusion_scaled():
         ax.set_yticks([0, 1]); ax.set_yticklabels(["Actually\nsame product", "Actually\ndifferent product"])
         ax.set_title(title, fontsize=11.5)
         ax.grid(False)
-    fig.suptitle("Pairwise match confusion matrix: curated gold set vs. scaled set\n"
-                 "(both full hybrid -- with specification veto)",
+    fig.suptitle("Pairwise match confusion matrix, scaled set (4,278 total pairs, 93 listings)",
                  fontsize=12.5, fontweight="bold", y=1.04)
     fig.tight_layout()
     fig.savefig(OUT / "fig8_confusion_matrix_scaled.png", bbox_inches="tight")
