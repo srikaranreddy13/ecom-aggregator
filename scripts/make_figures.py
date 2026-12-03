@@ -206,23 +206,31 @@ def fig_cache_latency():
 
 # ============================================ Fig 6: entity resolution funnel
 def fig_funnel():
-    """RE-MEASURED 2026-12-03 against the current live /search response for
-    this query: 40 listings resolve to 35 products today, not the 7 an
-    earlier session reported. Google Shopping's actual result set for a
-    query shifts over time (different listings, different retailers), so
-    this count is a snapshot, not a fixed property of the system -- report
-    it as "measured on this date," not as a permanent number.
+    """RE-MEASURED 2026-12-03, THREE STAGES NOW, NOT TWO.
+
+    The two-stage version (40 raw -> 35 "distinct products") was itself
+    stale the moment src/matching/relevance.py shipped: of the 40 raw
+    Google Shopping hits for this query, 34 are not Sony headphones at all
+    (JBL, Bose, boAt, Sennheiser...) -- Google Shopping matches loosely and
+    the old funnel was unknowingly measuring "how many unrelated products
+    does a loose text match return," not entity resolution.
+
+    With the relevance filter in place, the honest three stages are: 40 raw
+    listings -> 6 actually relevant to "sony wh-1000xm5 headphones" -> 5
+    distinct products after resolution (the one genuine duplicate pair --
+    two listings of the Sony WH-CH730N -- correctly merged into one).
     """
-    stages = ["Raw listings\nretrieved", "Distinct products\nafter resolution"]
-    vals = [40, 35]
-    fig, ax = plt.subplots(figsize=(5.4, 4.6))
-    bars = ax.barh(stages, vals, color=[NEUTRAL, GOOD], height=0.5)
+    stages = ["Raw listings\nretrieved", "Relevant to\nthe query", "Distinct products\nafter resolution"]
+    vals = [40, 6, 5]
+    colors = [NEUTRAL, ACCENT, GOOD]
+    fig, ax = plt.subplots(figsize=(5.8, 4.8))
+    bars = ax.barh(stages, vals, color=colors, height=0.5)
     for b, v in zip(bars, vals):
         ax.text(v + 0.6, b.get_y()+b.get_height()/2, str(v),
                 va="center", fontweight="bold", fontsize=13)
     ax.set_xlim(0, 46)
     ax.set_xlabel("Count")
-    ax.set_title("Duplicate-listing resolution on one live query\n"
+    ax.set_title("Query relevance + duplicate-listing resolution, one live query\n"
                  "(\"sony wh-1000xm5 headphones\", measured 2026-12-03)", fontsize=10.3)
     ax.invert_yaxis()
     fig.tight_layout()
