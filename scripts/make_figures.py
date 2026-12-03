@@ -174,8 +174,21 @@ def fig_normalisation():
 
 # =============================================== Fig 5: cache performance
 def fig_cache_latency():
+    """Cold vs. cache-warm server response time, server-reported `took_ms`
+    (not client wall-clock, which also includes localhost/network overhead
+    unrelated to the system being measured).
+
+    RE-MEASURED 2026-12-03. The first version of this figure (1815.6 / 19.7
+    ms, ~92x) was a single live sample from an earlier session and had gone
+    stale: a re-check found the query already cache-warm from an unrelated
+    recent request, so neither number could be reproduced or trusted without
+    a fresh, deliberately-cleared measurement. That one genuine cold fetch
+    costs one real SerpApi call, so it was not taken casually -- confirmed
+    with the user first. The speedup here (~18x) is smaller than the old
+    number but is the one that is actually currently verifiable.
+    """
     labels = ["Cold query\n(live retailer call)", "Repeated query\n(served from cache)"]
-    vals = [1815.6, 19.7]
+    vals = [456.6, 24.8]
     colors = [BAD, GOOD]
 
     fig, ax = plt.subplots(figsize=(5.6, 4.4))
@@ -184,8 +197,8 @@ def fig_cache_latency():
         ax.text(b.get_x()+b.get_width()/2, v*1.03, f"{v:,.1f} ms",
                 ha="center", fontweight="bold", fontsize=10.5)
     ax.set_yscale("log")
-    ax.set_ylabel("Response time, ms (log scale)")
-    ax.set_title("Response cache effect: ~92x speedup, measured live\n(query: \"sony wh-1000xm5 headphones\")", fontsize=11)
+    ax.set_ylabel("Response time, ms (log scale, server-reported)")
+    ax.set_title("Response cache effect: ~18x speedup, measured live\n(query: \"sony wh-1000xm5 headphones\")", fontsize=11)
     fig.tight_layout()
     fig.savefig(OUT / "fig5_cache_latency.png")
     plt.close(fig)
@@ -193,8 +206,15 @@ def fig_cache_latency():
 
 # ============================================ Fig 6: entity resolution funnel
 def fig_funnel():
+    """RE-MEASURED 2026-12-03 against the current live /search response for
+    this query: 40 listings resolve to 35 products today, not the 7 an
+    earlier session reported. Google Shopping's actual result set for a
+    query shifts over time (different listings, different retailers), so
+    this count is a snapshot, not a fixed property of the system -- report
+    it as "measured on this date," not as a permanent number.
+    """
     stages = ["Raw listings\nretrieved", "Distinct products\nafter resolution"]
-    vals = [40, 7]
+    vals = [40, 35]
     fig, ax = plt.subplots(figsize=(5.4, 4.6))
     bars = ax.barh(stages, vals, color=[NEUTRAL, GOOD], height=0.5)
     for b, v in zip(bars, vals):
@@ -202,10 +222,11 @@ def fig_funnel():
                 va="center", fontweight="bold", fontsize=13)
     ax.set_xlim(0, 46)
     ax.set_xlabel("Count")
-    ax.set_title("Duplicate-listing resolution on one live query\n(\"sony wh-1000xm5 headphones\")", fontsize=11)
+    ax.set_title("Duplicate-listing resolution on one live query\n"
+                 "(\"sony wh-1000xm5 headphones\", measured 2026-12-03)", fontsize=10.3)
     ax.invert_yaxis()
     fig.tight_layout()
-    fig.savefig(OUT / "fig6_resolution_funnel.png")
+    fig.savefig(OUT / "fig6_resolution_funnel.png", bbox_inches="tight")
     plt.close(fig)
 
 
