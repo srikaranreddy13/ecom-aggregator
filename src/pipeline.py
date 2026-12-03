@@ -30,6 +30,7 @@ from .logging_setup import get_logger
 from .matching import attributes
 from .matching.embedder import Embedder
 from .matching.product_meta import guess_brand, guess_category
+from .matching.relevance import filter_by_relevance
 from .matching.resolver import EntityResolver, ProductCluster
 from .money import count_incomparable, normalise_listings
 from .ranking.mcdm import topsis
@@ -161,11 +162,17 @@ class AggregatorPipeline:
         all_listings = normalise_listings(all_listings, to=self.base_currency)
 
         if self.conn and self.record_history:
+            # Recorded before relevance filtering: history keeps the raw
+            # market observation even for a query whose matches get filtered.
             db.record_prices(self.conn, all_listings)
+
+        fetched_count = len(all_listings)
+        all_listings = filter_by_relevance(query, all_listings)
 
         self.stats = {
             "query": query,
             "listings": len(all_listings),
+            "listings_before_relevance_filter": fetched_count,
             "per_source": per_source,
             "cache_hits": cache_hits,
             "failures": failures,
